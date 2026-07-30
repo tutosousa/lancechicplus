@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Produto — LANCE CHIC</title>
+<meta name="description" content="Confira essa peça na LANCE CHIC.">
+<link rel="stylesheet" href="style.css">
+<style>
+  .galeria-thumbs{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
+  .galeria-thumbs img{
+    width:64px;height:80px;object-fit:cover;border-radius:3px;cursor:pointer;
+    border:2px solid transparent;opacity:.7;transition:opacity .2s ease,border-color .2s ease;
+  }
+  .galeria-thumbs img:hover{opacity:1}
+  .galeria-thumbs img.ativa{opacity:1;border-color:var(--clay)}
+</style>
+</head>
+<body>
+
+<div id="site-header"></div>
+
+<p class="breadcrumb" id="breadcrumb"><a href="index.html">Início</a> / <span id="breadcrumbAtual">Produto</span></p>
+
+<section class="section" style="padding-top:36px">
+  <div id="conteudoProduto">
+    <div class="empty-state">Carregando produto…</div>
+  </div>
+</section>
+
+<div id="ctaCategoria"></div>
+
+<div id="site-footer"></div>
+
+<script src="main.js"></script>
+<script src="layout.js"></script>
+<script src="products.js"></script>
+<script>
+  mountLayout('todas');
+
+  (async () => {
+    const wrap = document.getElementById('conteudoProduto');
+
+    function mostrarErro(texto){
+      wrap.innerHTML = `<div class="empty-state">${texto}<br><a href="todas.html" class="link-more" style="display:inline-block;margin-top:12px">Ver catálogo completo →</a></div>`;
+    }
+
+    try{
+      const params = new URLSearchParams(window.location.search);
+      const slug = params.get('slug');
+      if(!slug){ mostrarErro('Produto não especificado.'); return; }
+
+      const catalogo = await carregarCatalogo();
+      let achado = null, catKey = null;
+      for(const key of Object.keys(catalogo)){
+        const p = (catalogo[key].items || []).find(item => item.slug === slug);
+        if(p){ achado = p; catKey = key; break; }
+      }
+      if(!achado){ mostrarErro('Esse produto não foi encontrado (pode ter sido removido).'); return; }
+
+      const p = achado;
+      // valores defensivos — nunca deixa um campo ausente quebrar a página
+      const nome = p.nome || 'Produto sem nome';
+      const desc = p.desc || '';
+      const preco = typeof p.preco === 'number' ? p.preco : 0;
+      const tamanhos = Array.isArray(p.tamanhos) ? p.tamanhos : [];
+      const cores = Array.isArray(p.cores) ? p.cores : [];
+      const catLabel = (CATEGORIA_INFO[catKey] && CATEGORIA_INFO[catKey].label) || '';
+      const icon = (CATEGORIA_INFO[catKey] && CATEGORIA_INFO[catKey].icon) || 'ic-selo';
+
+      const nomeSeguro = escapeHTML(nome);
+      const descSeguro = escapeHTML(desc);
+      const fotos = fotosDoProduto(p);
+
+      const mediaHTML = fotos.length
+        ? `<img id="fotoPrincipal" src="${fotos[0]}" alt="${nomeSeguro}" style="width:100%;display:block"
+             onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+           <div class="foto-fallback" style="display:none;align-items:center;justify-content:center;aspect-ratio:3/4">
+             <svg style="width:52%;color:var(--clay-dark)"><use href="icons.svg#${icon}"></use></svg>
+           </div>`
+        : `<div style="display:flex;align-items:center;justify-content:center;aspect-ratio:3/4">
+             <svg style="width:52%;color:var(--clay-dark)"><use href="icons.svg#${icon}"></use></svg>
+           </div>`;
+
+      const thumbsHTML = fotos.length > 1
+        ? `<div class="galeria-thumbs" style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap">${fotos.map((f, i) =>
+            `<img src="${f}" alt="Foto ${i+1} de ${nomeSeguro}" class="${i===0?'ativa':''}"
+                 style="width:64px;height:80px;object-fit:cover;border-radius:3px;cursor:pointer;border:2px solid ${i===0?'var(--clay)':'transparent'};opacity:${i===0?'1':'.7'}"
+                 onclick="trocarFotoPrincipal(this,'${f.replace(/'/g,"\\'")}')">`
+          ).join('')}</div>`
+        : '';
+
+      const swatchesHTML = cores.map(c => `<span class="swatch" style="background:${corHex(c)}" title="${escapeHTML(nomeCorExibir(c))}"></span>`).join('');
+      const sizesHTML = tamanhos.map(t => `<span>${escapeHTML(t)}</span>`).join('');
+      const linkCompleto = PAGINAS_PRONTAS.has(p.slug) ? produtoLink(p.slug) : `${window.LOJA.siteUrl}/produto.html?slug=${encodeURIComponent(p.slug)}`;
+      const msg = `Olá! Tenho interesse nesta peça da LANCE CHIC:\n${nome} - ${fmtPreco(preco)}\n${linkCompleto}\n\nAinda está disponível?`;
+
+      document.title = `${nome} — LANCE CHIC`;
+      document.getElementById('breadcrumbAtual').textContent = nome;
+      if(catKey){
+        document.getElementById('breadcrumb').innerHTML =
+          `<a href="index.html">Início</a> / <a href="${catKey}.html">${escapeHTML(catLabel)}</a> / ${nomeSeguro}`;
+      }
+
+      wrap.innerHTML = `
+        <div class="product-detail">
+          <div class="product-detail-media">
+            ${mediaHTML}
+            ${thumbsHTML}
+          </div>
+          <div class="product-detail-info">
+            <p class="eyebrow">${escapeHTML(catLabel)}</p>
+            <h1>${nomeSeguro}</h1>
+            <p class="product-detail-desc">${descSeguro}</p>
+            <div class="product-price">${fmtPreco(preco)}</div>
+            <div class="swatches">${swatchesHTML}</div>
+            <div class="sizes">${sizesHTML}</div>
+            <a class="btn btn-primary" data-whats="${escapeHTML(msg)}" style="margin-top:24px">
+              <svg><use href="icons.svg#ic-whats"></use></svg>
+              Comprar no WhatsApp
+            </a>
+            <div style="margin-top:18px">
+              <a class="link-more" href="${catKey || 'todas.html'}${catKey ? '.html' : ''}">← Voltar para ${escapeHTML(catLabel || 'o catálogo')}</a>
+            </div>
+          </div>
+        </div>`;
+
+      if(catKey){
+        document.getElementById('ctaCategoria').innerHTML = `
+          <section class="cta-strip">
+            <p class="eyebrow" style="justify-content:center;color:#f2ddd6">Não é bem essa a peça?</p>
+            <h2>Veja mais opções de ${escapeHTML(catLabel.toLowerCase())} no catálogo.</h2>
+            <a class="btn" href="${catKey}.html">Ver ${escapeHTML(catLabel.toLowerCase())}</a>
+          </section>`;
+      }
+
+      document.querySelectorAll('[data-whats]').forEach(a => {
+        a.href = whatsLink(a.getAttribute('data-whats'));
+        a.target = '_blank'; a.rel = 'noopener';
+      });
+    }catch(err){
+      console.error('Erro ao carregar a página do produto:', err);
+      mostrarErro('Não foi possível carregar esse produto agora. Tenta recarregar a página.');
+    }
+  })();
+
+  function trocarFotoPrincipal(thumb, url){
+    const principal = document.getElementById('fotoPrincipal');
+    if(principal) principal.src = url;
+    document.querySelectorAll('.galeria-thumbs img').forEach(t => {
+      t.classList.remove('ativa');
+      t.style.borderColor = 'transparent';
+      t.style.opacity = '.7';
+    });
+    thumb.classList.add('ativa');
+    thumb.style.borderColor = 'var(--clay)';
+    thumb.style.opacity = '1';
+  }
+</script>
+</body>
+</html>
